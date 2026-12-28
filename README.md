@@ -1,6 +1,6 @@
 # 企业合同审查与风险提示助手
 
-基于 **FastAPI + LangChain + Chroma + 结构化输出 + Streamlit** 的合同审查辅助系统：上传合同后自动完成**条款抽取、风险点识别、引用依据、修改建议**，并生成可导出的审查报告。
+基于 **FastAPI + LangChain + Chroma + 结构化输出 + Streamlit** 的合同审查辅助系统：上传合同后自动完成**条款抽取、风险点识别、引用依据、修改建议**，并生成可导出的审查报告；内置合同审查 **Agent 对话模式**，可自主调用工具查询合同、检索法规、查看/生成审查报告。
 
 > 说明：内置法规依据库与 AI 审查结论仅用于学习与辅助参考，不构成正式法律意见；正式签署合同前请咨询专业律师。
 
@@ -14,12 +14,13 @@
 | **引用依据** | 每条条款到 Chroma `regulations` 集合检索法规/审查规则依据，仅允许大模型按检索编号引用，后端映射为真实依据（法规名、条号、来源、原文、相似度），不编造法条 |
 | **修改建议** | 每个风险点给出风险说明、依据分析、可执行的修改建议，以及可直接替换原条款的“建议修改后的条款” |
 | **审查报告** | 报告 JSON 落盘 `data/reports/`，前端支持 Markdown / JSON 导出 |
+| **Agent 对话** | 基于 LangChain `create_agent` + `InMemorySaver` 多轮记忆，支持合同列表、条款查看、法规检索、报告查询、执行审查、安全计算 6 个工具，返回回答与工具调用轨迹 |
 
 ## 技术栈
 
 - **后端**：FastAPI、Uvicorn、Pydantic、python-multipart
 - **大模型**：DeepSeek（通过 `langchain-openai` 的 `ChatOpenAI` 指向 OpenAI 兼容接口）
-- **RAG / 向量库**：LangChain、ChromaDB（持久化）、BGE-small-zh（`BAAI/bge-small-zh-v1.5`）
+- **RAG / 向量库**：LangChain、LangGraph、ChromaDB（持久化）、BGE-small-zh（`BAAI/bge-small-zh-v1.5`）
 - **文档解析**：pypdf、python-docx
 - **前端**：Streamlit（+ requests、pandas）
 - **语言**：Python 3.11+
@@ -44,6 +45,23 @@ Chroma contracts 集合（按合同/条款存储，metadata 含 contract_id、cl
    └─ ⑤ 排序编号 → 审查报告 ReviewReport → data/reports/{contract_id}.json
 ```
 
+### Agent 对话模式
+
+```
+用户问题（前端「🤖 Agent 对话」页签）
+   │  POST /api/agent/chat（session_id 多轮会话）
+   ▼
+AgentService（create_agent + InMemorySaver）
+   ├─ list_contracts          列出已上传合同
+   ├─ get_contract_clauses    查看合同条款原文
+   ├─ search_regulations      检索法规/审查依据库
+   ├─ get_review_report       读取已生成的审查报告（可按风险等级筛选）
+   ├─ review_contract         执行完整智能审查并生成报告（需用户明确要求）
+   └─ calculate               安全数学计算（违约金/比例/金额等）
+   ▼
+返回 reply + trace（工具调用轨迹）
+```
+
 ## 目录结构
 
 ```
@@ -53,10 +71,14 @@ contract-review-assistant/
 │   ├── config.py                       # 统一读取根目录 .env 配置
 │   ├── core/
 │   │   └── responses.py                # 统一响应 {code,msg,data} 与全局异常处理
+│   ├── agent/
+│   │   ├── agent_service.py            # Agent 服务（create_agent + InMemorySaver + 轨迹提取）
+│   │   └── tools.py                    # Agent 6 个工具（合同/条款/依据/报告/审查/计算）
 │   ├── schemas/
 │   │   └── review.py                   # 结构化输出 Pydantic 模型
 │   ├── prompts/
-│   │   └── system_prompts.py           # 条款抽取/风险审查 Prompt 与缺失条款提示
+│   │   ├── system_prompts.py           # 条款抽取/风险审查 Prompt 与缺失条款提示
+│   │   └── agent_prompts.py            # Agent 系统提示词
 │   ├── rag/
 │   │   ├── embeddings.py               # BGE 向量函数封装
 │   │   ├── contract_parser.py          # 合同解析与条款切分（pdf/docx/txt/md）
@@ -83,7 +105,8 @@ contract-review-assistant/
 ├── test_1_parser.py                    # 测试1：解析与条款切分
 ├── test_2_chroma.py                    # 测试2：依据库向量化与检索
 ├── test_3_api.py                       # 测试3：FastAPI 接口（TestClient）
-└── test_4_e2e.py                       # 测试4：端到端审查（调用 DeepSeek）
+├── test_4_e2e.py                       # 测试4：端到端审查（调用 DeepSeek）
+└── test_agent.py                       # Agent 独立测试（真实调用 DeepSeek）
 ```
 
 ## 环境搭建
@@ -131,6 +154,7 @@ cd contract-review-assistant
    - **引用依据汇总**：去重汇总被引用的法规/规则及其关联风险；
    - **导出报告**：下载 Markdown / JSON 报告。
 5. 侧边栏可切换已上传合同、删除合同、重建依据库、调整 `top_k` 与 `temperature`。
+6. 切换到 **🤖 Agent 对话** 页签可与合同审查 Agent 多轮对话，查看工具调用轨迹；点击“新建对话”可重置会话记忆。
 
 ## 接口一览（后端 `http://127.0.0.1:8001`）
 
@@ -149,6 +173,7 @@ cd contract-review-assistant
 | POST | `/api/review` | 执行合同审查（`contract_id`, 可选 `top_k`, `temperature`），返回完整报告 |
 | GET | `/api/reviews` | 审查报告摘要列表 |
 | GET | `/api/reviews/{contract_id}` | 获取该合同最近一次审查报告 |
+| POST | `/api/agent/chat` | Agent 对话（`message`, 可选 `session_id`），返回 `reply` 与工具调用轨迹 `trace` |
 
 统一响应结构：`{"code": 0, "msg": "success", "data": ...}`；参数校验失败返回 400、未知异常返回 500，均为同一结构。
 
@@ -214,6 +239,9 @@ cd contract-review-assistant
 
 # 测试4：端到端上传示例合同并调用 DeepSeek 审查（耗时约 1~3 分钟）
 .\venv\Scripts\python.exe test_4_e2e.py
+
+# 测试5：合同审查 Agent 独立测试（真实调用 DeepSeek，含完整审查，耗时较长）
+.\venv\Scripts\python.exe test_agent.py
 ```
 
 ## 注意事项

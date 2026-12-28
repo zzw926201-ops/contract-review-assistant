@@ -5,6 +5,7 @@
 技术栈：FastAPI + LangChain + Chroma + 结构化输出 + Streamlit
 """
 import sys
+import uuid
 from pathlib import Path
 
 # 确保无论从哪个目录启动，都使用项目根目录下的 app 包
@@ -47,6 +48,7 @@ register_exception_handlers(app)
 # ============================================
 contract_service = None
 review_service = None
+agent_service = None
 
 try:
     from app.services.contract_service import ContractService
@@ -67,6 +69,19 @@ if config.validate():
     except Exception as e:  # pragma: no cover
         review_service = None
         print(f"⚠️ 审查服务初始化失败: {e}")
+
+    # 合同审查 Agent 服务（失败不影响原有接口）
+    try:
+        from app.agent.agent_service import AgentService
+
+        agent_service = AgentService(
+            contract_service=contract_service,
+            review_service=review_service,
+        )
+        print("✅ Agent 服务已就绪")
+    except Exception as e:  # pragma: no cover
+        agent_service = None
+        print(f"⚠️ Agent 服务初始化失败: {e}")
 else:
     print("⚠️ 未设置 DEEPSEEK_API_KEY，请在 .env 中配置")
 
@@ -87,6 +102,13 @@ class RegulationSearchRequest(BaseModel):
 
     query: str = Field(..., min_length=1, max_length=500, description="检索问题/条款文本")
     top_k: int = Field(3, ge=1, le=10, description="返回条数")
+
+
+class AgentChatRequest(BaseModel):
+    """Agent 对话请求体"""
+
+    message: str = Field(..., min_length=1, max_length=1500, description="用户消息")
+    session_id: str | None = Field(None, description="会话ID，可选")
 
 
 # ============================================
@@ -263,6 +285,22 @@ def get_review(contract_id: str):
     if report is None:
         raise HTTPException(status_code=404, detail="该合同尚未生成审查报告")
     return success_response(data=report)
+
+
+# ============================================
+# Agent 对话接口
+# ============================================
+@app.post("/api/agent/chat")
+def agent_chat(request: AgentChatRequest):
+    """Agent 对话：自主调用合同/依据/审查工具，返回回答与工具调用轨迹"""
+    if agent_service is None:
+        raise HTTPException(status_code=503, detail="Agent 服务未初始化，请检查 DEEPSEEK_API_KEY")
+    session_id = request.session_id or uuid.uuid4().hex
+    try:
+        result = agent_service.chat(session_id=session_id, message=request.message)
+        return success_response(data=result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Agent 对话异常: {e}")
 
 
 if __name__ == "__main__":

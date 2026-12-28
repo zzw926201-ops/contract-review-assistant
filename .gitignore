@@ -1,0 +1,29 @@
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 日志与临时文件
+*.log
+.streamlit/secrets.toml
+
+# 本地运行数据（向量库、上传合同、合同索引、审查报告）
+chroma_db/
+chroma_db_test/
+data/

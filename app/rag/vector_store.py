@@ -156,6 +156,21 @@ class VectorStore:
         rows.sort(key=lambda r: r["metadata"].get("chunk_index", 0))
         return rows
 
+    def update_metadata(self, where: Dict, updates: Dict) -> int:
+        """按 metadata 条件批量合并更新 metadata（如补充 owner 归属）"""
+        data = self.collection.get(where=where, include=["metadatas"])
+        ids = data.get("ids") or []
+        metadatas = data.get("metadatas") or []
+        if not ids:
+            return 0
+        new_metadatas = []
+        for md in metadatas:
+            merged = dict(md or {})
+            merged.update(updates or {})
+            new_metadatas.append(merged)
+        self.collection.update(ids=ids, metadatas=new_metadatas)
+        return len(ids)
+
     def delete_by_where(self, where: Dict) -> int:
         """按 metadata 条件删除文档，返回删除条数"""
         data = self.collection.get(where=where, include=[])

@@ -67,6 +67,10 @@ class Config:
 
     # 合同文件索引（contract_id -> 基本信息）
     CONTRACTS_INDEX_FILE = str(Path(REPORTS_DIR).parent / "contracts.json")
+    # 账号、登录令牌、Agent 会话与消息（SQLite）
+    APP_DB_FILE = _resolve_project_path(
+        os.getenv("APP_DB_FILE") or str(Path(REPORTS_DIR).parent / "app.db")
+    )
 
     # 单次审查最多处理的条款数（避免超长合同调用过多次大模型）
     MAX_REVIEW_CLAUSES = int(os.getenv("MAX_REVIEW_CLAUSES", 30))

@@ -1,3 +1,11 @@
 [server]
 port = 8502
 address = "127.0.0.1"
+
+[theme]
+base = "light"
+primaryColor = "#2F4A7A"
+backgroundColor = "#F3F3F1"
+secondaryBackgroundColor = "#FAFAF8"
+textColor = "#1F2328"
+font = "sans serif"

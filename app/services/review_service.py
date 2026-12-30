@@ -514,13 +514,15 @@ class ReviewService:
         except Exception:
             return None
 
-    def list_reports(self) -> List[dict]:
-        """已生成的审查报告摘要列表（按时间倒序）"""
+    def list_reports(self, contract_ids: Optional[set] = None) -> List[dict]:
+        """已生成的审查报告摘要列表（按时间倒序）；传入 contract_ids 时仅返回这些合同的报告"""
         items: List[dict] = []
         for path in sorted(self.reports_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
             except Exception:
+                continue
+            if contract_ids is not None and data.get("contract_id") not in contract_ids:
                 continue
             items.append(
                 {
